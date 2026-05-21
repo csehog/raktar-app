@@ -1,0 +1,17 @@
+{
+  "name": "PVC Raktár",
+  "short_name": "Raktár",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f5f6fa",
+  "theme_color": "#3498db",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+    
+  ]
+}
+

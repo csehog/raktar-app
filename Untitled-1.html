@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<title>Raktárkezelő</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#3498db">
+
+<style>
+body {
+  font-family: Arial;
+  background: #f5f6fa;
+  padding: 20px;
+}
+
+.card {
+  background: white;
+  padding: 15px;
+  border-radius: 12px;
+  margin-bottom: 15px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+h2 {
+  text-align: center;
+}
+
+input, select {
+  padding: 10px;
+  margin: 5px;
+  border-radius: 6px;
+  border: 1px solid #ccc;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+
+
+button {
+  padding: 8px 12px;
+  margin: 3px;
+  border: none;
+  border-radius: 6px;
+  background: #3498db;
+  color: white;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #2980b9;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  background: white;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+th {
+  background: #2c3e50;
+  color: white;
+  padding: 10px;
+}
+
+td {
+  padding: 10px;
+  border-bottom: 1px solid #eee;
+}
+
+td, th {
+  font-size: 14px;
+}
+
+tr:hover {
+  background: #f1f2f6;
+}
+
+#editBox {
+  background: white;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+}
+
+#addBtnFixed {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: #e74c3c;
+  border-radius: 50%;
+  width: 60px;
+  height: 60px;
+  font-size: 24px;
+}
+
+/* PC: table látszik */
+#mobileList {
+  display: none;
+}
+
+/* MOBIL */
+@media (max-width: 768px) {
+
+  table {
+    display: none;
+  }
+
+  #mobileList {
+    display: block;
+  }
+
+  .itemCard {
+    background: white;
+    padding: 12px;
+    margin-bottom: 10px;
+    border-radius: 10px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+  }
+
+  .itemCard strong {
+    font-size: 16px;
+  }
+
+  .itemActions {
+    margin-top: 8px;
+  }
+
+  .itemActions button {
+    margin-right: 4px;
+  }
+}
+
+
+</style>
+
+</head>
+
+<button id="addBtnFixed">+ Hozzáadás</button>
+
+<body>
+
+<h2>PVC Raktárkezelő</h2>
+
+<div id="stats" style="background:white; padding:10px; border-radius:8px; margin-bottom:10px;">
+  Statisztika betöltése...
+</div>
+
+<div class="card">
+<input id="name" placeholder="Anyag neve">
+<input id="type" placeholder="Típus">
+<input id="qty" type="number" placeholder="Mennyiség">
+
+<select id="unit">
+  <option value="g">g</option>
+  <option value="kg">kg</option>
+</select>
+<select id="location">
+  <option value="">Raktárhely</option>
+  <option value="T2/1">T2/1</option>
+  <option value="T2/2">T2/2</option>
+  <option value="T2/3">T2/3</option>
+  <option value="T2/4">T2/4</option>
+  <option value="T2/5">T2/5</option>
+</select>
+<input id="box" type="number" placeholder="Láda szám">  
+<button id="addBtn">Hozzáadás</button>
+
+<div id="editBox" style="display:none; border:1px solid #ccc; padding:10px; margin-top:10px;">
+  <h3>Szerkesztés</h3>
+
+  <input id="editName" placeholder="Név">
+  <input id="editType" placeholder="Típus">
+  <input id="editQty" type="number" placeholder="Mennyiség (g)">
+  
+
+  <select id="editLocation">
+    <option value="T2/1">T2/1</option>
+    <option value="T2/2">T2/2</option>
+    <option value="T2/3">T2/3</option>
+    <option value="T2/4">T2/4</option>
+    <option value="T2/5">T2/5</option>
+  </select>
+
+  <input id="editBoxNumber" type="number" placeholder="Láda szám">
+
+  <button onclick="saveEdit()">Mentés</button>
+</div>
+
+
+</div>
+
+
+<div style="margin-bottom:10px;">
+  <input 
+    type="text" 
+    id="search" 
+    placeholder="Keresés (név, típus, raktárhely)" 
+    onkeyup="render()"
+  >
+</div>
+
+
+</div>
+
+
+<table>
+<thead>
+<tr>
+<th>Név</th>
+<th>Típus</th>
+<th>Mennyiség</th>
+<th>Raktárhely</th>
+<th>Láda</th>
+<th>Műveletek</th>
+</tr>
+</thead>
+<tbody id="table"></tbody>
+</table>
+
+<div id="mobileList"></div>
+
+<button onclick="exportCSV()">Export Excel (CSV)</button>
+
+<script type="module">
+
+// 🔥 FIREBASE IMPORT
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, onSnapshot, updateDoc } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+// 🔑 CONFIG
+const firebaseConfig = {
+  apiKey: "AIzaSyCtjKd_OcUtfCj8Mvf5FwYQioksox2uAeg",
+  authDomain: "raktar-app-f57a9.firebaseapp.com",
+  projectId: "raktar-app-f57a9",
+  storageBucket: "raktar-app-f57a9.firebasestorage.app",
+  messagingSenderId: "13554166549",
+  appId: "1:13554166549:web:b4d01526bb8da8e7da971c",
+};
+
+// 🔧 INIT
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+
+let data = []
+
+function updateStats() {
+  let total = 0;
+  let locations = {};
+
+  data.forEach(item => {
+    total += item.qty;
+
+    let loc = item.location || "Pozíció nélküli";
+
+    if (!locations[loc]) {
+    locations[loc] = 0;
+    }
+
+    locations[loc] += item.qty;
+  });
+
+  let text = `<strong>Összes készlet:</strong> ${formatQty(total)}<br><br>`;
+
+  for (let loc in locations) {
+    text += `${loc}: ${formatQty(locations[loc])}<br>`;
+  }
+
+  document.getElementById('stats').innerHTML = text;
+}
+
+
+
+async function addItem() {
+  const name = document.getElementById('name').value;
+  const type = document.getElementById('type').value;
+  let qty = Number(document.getElementById('qty').value);
+  const unit = document.getElementById('unit').value;
+  const location = document.getElementById('location').value;
+  const box = document.getElementById('box').value;
+
+  if (!name || !qty) {
+    alert("Add meg legalább a nevet és mennyiséget!");
+    return;
+  }
+
+  
+  if (unit === "kg") {
+    qty = qty * 1000;
+  }
+
+  const newItem = { name, type, qty, location, box };
+
+data.push(newItem);
+render();
+
+try {
+  await addDoc(collection(db, "raktar"), newItem);
+} catch (err) {
+  console.error(err);
+  alert("Firebase mentés nem sikerült!");
+}
+
+}
+
+function render() {
+  const table = document.getElementById('table');
+  table.innerHTML = "";
+
+  const search = document.getElementById('search').value.toLowerCase();
+
+  data.forEach((item, index) => {
+    const text = (
+      item.name + " " +
+      item.type + " " +
+      (item.location || "")
+    ).toLowerCase();
+
+    if (!text.includes(search)) return;
+
+    table.innerHTML += `
+      <tr>
+        <td>${item.name}</td>
+        <td>${item.type}</td>
+        <td>${formatQty(item.qty)}</td>
+        <td>${item.location || "-"}</td>
+        <td>${item.box || "-"}</td>
+        <td>
+          <button onclick="increaseQty(${index})">+</button>
+          <button onclick="decreaseQty(${index})">-</button>
+          <button onclick="editItem(${index})">Szerk.</button>
+          <button onclick="deleteItem(${index})">Törlés</button>
+        </td>
+      </tr>`;
+  });
+  updateStats();
+
+  // MOBIL LISTA
+const mobileList = document.getElementById('mobileList');
+mobileList.innerHTML = "";
+
+data.forEach((item, index) => {
+
+  mobileList.innerHTML += `
+    <div class="itemCard">
+      <strong>${item.name}</strong><br>
+      Típus: ${item.type}<br>
+      Mennyiség: ${formatQty(item.qty)}<br>
+      Hely: ${item.location || "-"} | Láda: ${item.box || "-"}
+      
+      <div class="itemActions">
+        <button onclick="increaseQty(${index})">+</button>
+        <button onclick="decreaseQty(${index})">-</button>
+        <button onclick="editItem(${index})">Szerk.</button>
+        <button onclick="deleteItem(${index})">Törlés</button>
+      </div>
+    </div>
+  `;
+});
+}
+
+function startRealtime() {
+  onSnapshot(collection(db, "raktar"), (snapshot) => {
+    data = [];
+
+    snapshot.forEach(doc => {
+      data.push({ id: doc.id, ...doc.data() });
+    });
+
+    render();
+  });
+}
+
+
+function deleteItem(index) {
+  data.splice(index, 1);
+  render();
+}
+
+function exportCSV() {
+  let csv = "Név,Típus,Mennyiség,Egység\n";
+  data.forEach(item => {
+    csv += `${item.name},${item.type},${item.qty},${item.unit}\n`;
+  });
+
+  const blob = new Blob([csv], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = "raktar.csv";
+  a.click();
+}
+
+function increaseQty(index) {
+  let amount = prompt("Mennyit szeretnél hozzáadni?");
+  amount = Number(amount);
+
+  if (!isNaN(amount) && amount > 0) {
+    data[index].qty += amount;
+    render();
+  }
+}
+
+function decreaseQty(index) {
+  let amount = prompt("Mennyit szeretnél levonni?");
+  amount = Number(amount);
+
+  if (!isNaN(amount) && amount > 0) {
+    data[index].qty -= amount;
+
+    if (data[index].qty < 0) data[index].qty = 0;
+
+    render();
+  }
+}
+
+
+function formatQty(grams) {
+  if (grams >= 1000) {
+    return (grams / 1000) + " kg";
+  } else {
+    return grams + " g";
+  }
+}
+
+
+let currentEditIndex = null;
+
+function editItem(index) {
+  currentEditIndex = index;
+
+  document.getElementById('editBox').style.display = 'block';
+
+  document.getElementById('editName').value = data[index].name;
+  document.getElementById('editType').value = data[index].type;
+  document.getElementById('editQty').value = data[index].qty;
+  document.getElementById('editLocation').value = data[index].location || "T2/1";
+  document.getElementById('editBoxNumber').value = data[index].box || "";
+
+}
+
+async function saveEdit() {
+  const index = currentEditIndex;
+  const item = data[index];
+
+  const updated = {
+    name: document.getElementById('editName').value,
+    type: document.getElementById('editType').value,
+    qty: Number(document.getElementById('editQty').value),
+    location: document.getElementById('editLocation').value,
+    box: document.getElementById('editBoxNumber').value
+  };
+
+  try {
+    await updateDoc(doc(db, "raktar", item.id), updated);
+
+  } catch (err) {
+    console.error(err);
+    alert("Mentés nem sikerült!");
+  }
+
+  document.getElementById('editBox').style.display = 'none';
+}
+
+
+
+render();
+
+startRealtime();
+
+document.getElementById("addBtn").addEventListener("click", addItem);
+document.getElementById("addBtnFixed").addEventListener("click", addItem);
+
+
+window.addItem = addItem;
+window.deleteItem = deleteItem;
+window.increaseQty = increaseQty;
+window.decreaseQty = decreaseQty;
+window.editItem = editItem;
+window.saveEdit = saveEdit;
+
+
+</script>
+
+</body>
+</html>
